@@ -22,6 +22,16 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [4.9.2] - 2026-12-02
+
+### Changed
+
+- changed the Go module `gitlab.com/gitlab-org/api/client-go/v3` from `v3.56.1` to `v3.59.0`
+
+### Removed
+
+- removed the prohibited `unit` build tag from the 6 unit test files that still carried it, so a plain `go test ./...`, IDE runs and the linter now see all 254 tests (240 before), and fixed the 4 lint findings this made visible: a line rewrap, the SSH fallback test moved to the external test package, and a `paralleltest` note on the two tests that must stay sequential because they install the process-wide SSH host key hook
+
 ## [4.9.1] - 2026-11-25
 
 ### Changed

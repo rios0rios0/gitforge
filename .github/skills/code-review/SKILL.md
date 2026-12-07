@@ -75,6 +75,7 @@ them before the generic ones.
 ```
 pkg/changelog/domain/entities/   Changelog parsing, dedup, insertion, section handling
 pkg/config/                      Config + ProviderConfig, token resolution, loaders
+pkg/credentials/                 Credential chain: token env variables, then gh / az
 pkg/git/                         AdapterFinder port + go-git GitOperations
 pkg/global/, pkg/providers/, pkg/registry/, pkg/signing/
 test/builders/, test/doubles/    builders and hand-written stubs
@@ -83,7 +84,7 @@ test/builders/, test/doubles/    builders and hand-written stubs
 - **Every bounded context under `pkg/` owns its own `domain/` and `infrastructure/`.** A file placed outside that shape, or a domain package importing an SDK, is a Critical finding.
 - **This is a library — exported symbols are contracts.** `autobump`, `autoupdate`, `code-guru`, and `dev-toolkit` compile against them, and several re-export the entities as type aliases. A signature change needs the three-place breaking-change flag and a MAJOR bump.
 - **Changelog processing must round-trip.** `Process`, `ProcessNew`, `UpdateSection`, `MakeNewSections`, `ParseUnreleasedIntoSections`, `FixSectionHeadings`, and `DeduplicateEntries` operate on real users' `CHANGELOG.md` files. A change needs a test with a messy real-world input, including an empty `Unreleased` section and duplicate-but-differently-worded entries.
-- **Token resolution must never leak.** `ProviderConfig.ResolveToken` expands environment variables and file paths; `ResolveTokenFromEnv`/`TokenEnvHint` derive provider-specific names. A token must never appear in an error message, a log line, or a remote URL that gets printed. **Critical.**
+- **Token resolution must never leak.** `ProviderConfig.ResolveToken` expands environment variables and file paths; the credential chain in `pkg/credentials/` (`NewDefaultCredentialResolver`) reads the forge's token variables and then runs `gh`/`az`, whose stdout is the token (`ResolveTokenFromEnv` is deprecated). A token must never appear in an error message, a log line, or a remote URL that gets printed, and a chain token goes only to provider APIs — see `AGENTS.md` -> Credential chain. **Critical.**
 - **Signing is security-critical.** GPG and SSH signing paths must fail closed: if a signature cannot be produced, the commit must not be silently pushed unsigned.
 - **Adding a provider means implementing the existing port and registering it in the factory registry** — not adding a `switch` on the service type. See the [Mapper Design Pattern](https://github.com/rios0rios0/guide/wiki/Mapper-Design-Pattern).
 - Config loading accepts a file path or an HTTP(S) URL; a URL source must be validated and size-bounded before it is parsed.

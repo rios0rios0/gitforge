@@ -2,7 +2,7 @@
 
 gitforge is a shared Go library providing common abstractions for Git hosting platforms (GitHub, GitLab, Azure DevOps, and Codeberg/Forgejo). It is consumed by [autobump](https://github.com/rios0rios0/autobump), [autoupdate](https://github.com/rios0rios0/autoupdate), [code-guru](https://github.com/rios0rios0/code-guru), and dev-toolkit via Go module imports. This is a **library**, not a standalone binary — there is no `main.go` or CLI.
 
-Always reference these instructions first and fall back to search or bash commands only when you encounter unexpected information that does not match the info here.
+These notes summarize the repository; where they disagree with the code, the code is right, and this file and `AGENTS.md` are updated in the same change.
 
 ## Working Effectively
 
@@ -56,13 +56,24 @@ gitforge/
 │   │   │   │   └── provider_config.go # ProviderConfig struct: ResolveToken (env var / file path expansion)
 │   │   │   └── helpers/
 │   │   │       ├── finder.go          # FindConfigFile: searches standard locations for app config files
-│   │   │       ├── token_env.go       # ResolveTokenFromEnv, TokenEnvHint: provider-specific token resolution from env vars
+│   │   │       ├── token_env.go       # TokenEnvVars, TokenEnvHint: provider-specific token env vars; ResolveTokenFromEnv (deprecated)
 │   │   │       └── token_env_test.go  # BDD tests for token env resolution
 │   │   └── infrastructure/
 │   │       ├── config_loader.go       # LoadConfig: reads and validates YAML config from file or URL
 │   │       └── helpers/
 │   │           ├── download.go        # HTTP download helper
 │   │           └── loader.go          # ReadData: reads content from file path or HTTP/HTTPS URL
+│   ├── credentials/
+│   │   ├── domain/entities/
+│   │   │   └── credential.go          # Credential, CredentialRequest; CredentialResolver, CLIRunner, AzureTenantResolver ports; ErrNoCredential
+│   │   └── infrastructure/
+│   │       ├── chain_credential_resolver.go # NewChainCredentialResolver, NewDefaultCredentialResolver: token env vars, then the forge's CLI
+│   │       ├── env_credential_resolver.go   # EnvCredentialResolver, CheckGitLabTokenServer
+│   │       ├── cli_credential_resolver.go   # CLICredentialResolver, ProviderCLIFor: gh / az token commands
+│   │       ├── exec_cli_runner.go           # ExecCLIRunner (+ _unix.go / _other.go): runs the CLI without the token env vars
+│   │       ├── azure_tenant_resolver.go     # HTTPAzureTenantResolver: tenant from the organization's connectionData
+│   │       ├── gitlab_ci_server.go          # GitLabCIServerHost, CheckGitLabCIJobTokenServer
+│   │       └── errors.go                    # ErrRelativeExecutable; source errors that match ErrNoCredential
 │   ├── git/
 │   │   ├── domain/entities/
 │   │   │   └── adapter_finder.go      # AdapterFinder interface: GetAdapterByServiceType, GetAdapterByURL
@@ -154,7 +165,7 @@ gitforge/
 │   │           ├── provider_file_access.go  # File access operations
 │   │           ├── provider_http.go         # HTTP helpers
 │   │           ├── provider_mirror.go       # MigrateRepository (mirror support)
-│           ├── provider_paging.go       # walkPages: Forgejo page/limit listing walker
+│   │           ├── provider_paging.go       # walkPages: Forgejo page/limit listing walker
 │   │           └── provider_pull_request.go # PR creation / existence check
 │   ├── registry/
 │   │   └── infrastructure/
@@ -176,6 +187,9 @@ gitforge/
 │   ├── doubles/
 │   │   ├── adapter_finder_stub.go          # AdapterFinderStub (mock AdapterFinder)
 │   │   ├── auth_stub.go                    # Authentication mock
+│   │   ├── azure_tenant_resolver_stub.go   # AzureTenantResolverStub (records the organizations asked for)
+│   │   ├── cli_runner_stub.go              # CLIRunnerStub (records each CLI call)
+│   │   ├── credential_resolver_stub.go     # CredentialResolverStub (records each CredentialRequest)
 │   │   ├── commit_signer_stub.go           # CommitSignerStub (mock CommitSigner)
 │   │   ├── forge_provider_stub.go          # ForgeProviderStub (mock ForgeProvider + LocalGitAuthProvider)
 │   │   ├── mirror_provider_stub.go         # MirrorProviderStub (mock MirrorProvider)
@@ -200,10 +214,12 @@ gitforge/
 | **Changelog / Domain**             | `pkg/changelog/domain/entities/`             | `Changelog` struct with processing, insertion, deduplication, and section management. No infrastructure dependencies.                |
 | **Config / Domain**                | `pkg/config/domain/{entities,helpers}/`      | `Config` and `ProviderConfig` structs (`entities/`); `FindConfigFile`, `FindGlobalConfigFile`, token-env helpers (`helpers/`). No infrastructure dependencies. |
 | **Config / Infrastructure**        | `pkg/config/infrastructure/`                 | `LoadConfig`: reads YAML from file or URL and validates it.                                                                           |
+| **Credentials / Domain**           | `pkg/credentials/domain/entities/`           | `CredentialResolver`, `CLIRunner`, `AzureTenantResolver` ports and `ErrNoCredential`. No infrastructure dependencies.                  |
+| **Credentials / Infrastructure**   | `pkg/credentials/infrastructure/`            | `NewDefaultCredentialResolver`: the forge's token env vars, then `gh` / `az`. See `AGENTS.md` -> Credential chain.                    |
 | **Git / Domain**                   | `pkg/git/domain/entities/`                   | `AdapterFinder` interface. No infrastructure dependencies.                                                                            |
 | **Git / Infrastructure**           | `pkg/git/infrastructure/`                    | `GitOperations` struct (go-git): branch, commit, push, tag, remote detection, URL parsing. Injected with `AdapterFinder`.             |
 | **Global / Domain**                | `pkg/global/domain/entities/`                | All shared interfaces (`ForgeProvider`, `FileAccessProvider`, `ReviewProvider`, `LocalGitAuthProvider`, `CommitSigner`, etc.) and value objects. |
-| **Global / Helpers**               | `pkg/global/domain/helpers/`                 | `SortVersionsDescending`, `NormalizeVersion`.                                                                                         |
+| **Global / Helpers**               | `pkg/global/domain/helpers/`                 | `SortVersionsDescending`, `NormalizeVersion`; `HTTPURLHost`, `HTTPRemoteServiceType` (the one table of forge hosts), `VisualStudioOrganization`. |
 | **Providers / Infrastructure**     | `pkg/providers/infrastructure/{github,gitlab,azuredevops,codeberg}/` | Concrete provider implementations. GitHub and ADO satisfy `ForgeProvider`, `FileAccessProvider`, `ReviewProvider`, `LocalGitAuthProvider`. GitLab satisfies `ForgeProvider`, `FileAccessProvider`, `LocalGitAuthProvider` only (no `ReviewProvider` — there is no `provider_review.go` under `gitlab/`). Codeberg satisfies `ForgeProvider`, `FileAccessProvider`, `LocalGitAuthProvider`, `MirrorProvider`. |
 | **Registry / Infrastructure**      | `pkg/registry/infrastructure/`               | `ProviderRegistry`: factory + adapter patterns, `DiscovererFactory` support, `GetReviewProvider`.                                     |
 | **Signing / Infrastructure**       | `pkg/signing/infrastructure/`                | `GPGSigner` and `SSHSigner` — both implement `CommitSigner`.                                                                          |
@@ -211,7 +227,7 @@ gitforge/
 
 ### Key Design Patterns
 
-- **DDD bounded contexts**: Each sub-domain (`changelog`, `config`, `git`, `global`, `providers`, `registry`, `signing`) owns its own `domain/` and `infrastructure/` sub-packages under `pkg/`.
+- **DDD bounded contexts**: Each sub-domain (`changelog`, `config`, `credentials`, `git`, `global`, `providers`, `registry`, `signing`) owns its own `domain/` and `infrastructure/` sub-packages under `pkg/`.
 - **Interface composition**: `ForgeProvider` (base) -> `FileAccessProvider` (adds API file ops) / `ReviewProvider` (adds PR review ops) / `LocalGitAuthProvider` (adds go-git auth) / `MirrorProvider` (adds repo migration/mirror). GitHub and ADO implement `ForgeProvider` + `FileAccessProvider` + `ReviewProvider` + `LocalGitAuthProvider`. GitLab implements `ForgeProvider` + `FileAccessProvider` + `LocalGitAuthProvider` (no `ReviewProvider`). Codeberg implements `ForgeProvider` + `FileAccessProvider` + `LocalGitAuthProvider` + `MirrorProvider`.
 - **Adapter pattern**: Consumers type-assert to the interface level they need (`ForgeProvider`, `FileAccessProvider`, `ReviewProvider`, `LocalGitAuthProvider`, or `MirrorProvider`).
 - **Factory pattern**: `ProviderRegistry` creates providers by name + token via registered factory functions.
@@ -376,6 +392,9 @@ When adding features to gitforge:
 | `CommitSignerStub`          | `CommitSigner`                          |
 | `AuthStub`                  | go-git `transport.AuthMethod`           |
 | `RoundTripperStub`          | `http.RoundTripper` (fails every request, records its URL) |
+| `CredentialResolverStub`    | `CredentialResolver`                    |
+| `CLIRunnerStub`             | `CLIRunner`                             |
+| `AzureTenantResolverStub`   | `AzureTenantResolver`                   |
 
 `test/builders/` provides builder-pattern helpers for constructing stubs in tests.
 

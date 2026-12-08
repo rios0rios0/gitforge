@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed `ReclassifyEntriesByVerb` moving entries out of `### Security` when they start with a mapped verb such as "removed", which dropped the security classification from the release notes'
+time: '2026-12-08T20:23:34.799911441Z'

@@ -188,8 +188,14 @@ var sectionKeys = []string{
 
 // ReclassifyEntriesByVerb moves entries to the correct section based on their leading verb.
 // For example, an entry "- removed old feature" under "### Changed" is moved to "### Removed".
+// Entries under "### Security" are never moved: that section says why a change matters, not
+// which verb describes it, so "- removed an endpoint that leaked tokens" stays a security entry.
 func ReclassifyEntriesByVerb(sections map[string]*[]string) {
 	for _, currentKey := range sectionKeys {
+		if currentKey == sectionSecurity {
+			continue
+		}
+
 		section, ok := sections[currentKey]
 		if !ok {
 			continue
@@ -197,22 +203,7 @@ func ReclassifyEntriesByVerb(sections map[string]*[]string) {
 
 		var kept []string
 		for _, entry := range *section {
-			trimmed := strings.TrimSpace(entry)
-			trimmed = strings.TrimPrefix(trimmed, "- ")
-
-			if strings.HasPrefix(trimmed, "**BREAKING CHANGE:**") {
-				kept = append(kept, entry)
-				continue
-			}
-
-			words := strings.Fields(trimmed)
-			if len(words) == 0 {
-				kept = append(kept, entry)
-				continue
-			}
-
-			firstWord := strings.ToLower(words[0])
-			targetSection, hasMapping := verbSectionMap[firstWord]
+			targetSection, hasMapping := sectionForLeadingVerb(entry)
 
 			if hasMapping && targetSection != currentKey {
 				if target, targetOk := sections[targetSection]; targetOk {
@@ -225,6 +216,23 @@ func ReclassifyEntriesByVerb(sections map[string]*[]string) {
 		}
 		*section = kept
 	}
+}
+
+// sectionForLeadingVerb returns the section the entry's leading verb maps to. Breaking changes
+// and entries without words map to none.
+func sectionForLeadingVerb(entry string) (string, bool) {
+	trimmed := strings.TrimPrefix(strings.TrimSpace(entry), "- ")
+	if strings.HasPrefix(trimmed, "**BREAKING CHANGE:**") {
+		return "", false
+	}
+
+	words := strings.Fields(trimmed)
+	if len(words) == 0 {
+		return "", false
+	}
+
+	targetSection, hasMapping := verbSectionMap[strings.ToLower(words[0])]
+	return targetSection, hasMapping
 }
 
 // recountChanges re-counts major/minor/patch changes from deduplicated sections.

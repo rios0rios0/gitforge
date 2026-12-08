@@ -1190,3 +1190,141 @@ func TestUpdateSectionPreservesOrder(t *testing.T) {
 		assert.Less(t, alphaIdx, middleIdx, "alpha should appear before middle (original order preserved)")
 	})
 }
+
+func TestReclassifyEntriesByVerbKeepsSecurityEntries(t *testing.T) {
+	t.Parallel()
+
+	for _, entry := range []string{
+		"- removed every path that let an unprivileged user reach root",
+		"- added a check that rejects unsigned tokens",
+		"- fixed a path traversal in the archive extractor",
+		"- deprecated the plaintext transport",
+	} {
+		t.Run("should keep entry under Security when it starts with "+strings.Fields(entry)[1], func(t *testing.T) {
+			t.Parallel()
+
+			// given
+			sections := map[string]*[]string{
+				"Added":      {},
+				"Changed":    {},
+				"Deprecated": {},
+				"Removed":    {},
+				"Fixed":      {},
+				"Security":   {entry},
+			}
+
+			// when
+			domain.ReclassifyEntriesByVerb(sections)
+
+			// then
+			assert.Equal(t, []string{entry}, *sections["Security"])
+			assert.Empty(t, *sections["Added"])
+			assert.Empty(t, *sections["Deprecated"])
+			assert.Empty(t, *sections["Removed"])
+			assert.Empty(t, *sections["Fixed"])
+		})
+	}
+
+	t.Run("should still move entries of other sections when Security holds the same verb", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		sections := map[string]*[]string{
+			"Added":      {},
+			"Changed":    {"- removed the legacy importer"},
+			"Deprecated": {},
+			"Removed":    {},
+			"Fixed":      {},
+			"Security":   {"- removed the debug endpoint that exposed credentials"},
+		}
+
+		// when
+		domain.ReclassifyEntriesByVerb(sections)
+
+		// then
+		assert.Empty(t, *sections["Changed"])
+		assert.Equal(t, []string{"- removed the legacy importer"}, *sections["Removed"])
+		assert.Equal(t, []string{"- removed the debug endpoint that exposed credentials"}, *sections["Security"])
+	})
+}
+
+func TestProcessKeepsSecurityEntries(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should release a Security entry under Security when it starts with removed", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		lines := []string{
+			"# Changelog",
+			"",
+			"## [Unreleased]",
+			"",
+			"### Security",
+			"",
+			"- removed every path that let an unprivileged user reach root",
+			"",
+			"## [1.0.0] - 2024-01-01",
+			"",
+			"### Added",
+			"",
+			"- added the first feature",
+		}
+
+		// when
+		version, content, err := domain.NewChangelog(lines).Process()
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, "1.0.1", version.String())
+		joined := strings.Join(content, "\n")
+		assert.Contains(t, joined, "### Security\n\n- removed every path that let an unprivileged user reach root")
+		assert.NotContains(t, joined, "### Removed")
+	})
+
+	t.Run("should bump patch when a Security entry starts with added", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		unreleasedSection := []string{
+			"## [Unreleased]",
+			"### Security",
+			"- added a check that rejects unsigned tokens",
+		}
+		helper := domain.NewChangelog([]string{"## [1.0.0] - 2024-01-01"})
+		nextVersion, _ := helper.FindLatestVersion()
+
+		// when
+		newSection, version, err := domain.UpdateSection(unreleasedSection, *nextVersion)
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, "1.0.1", version.String())
+		assert.Contains(t, newSection, "### Security")
+		assert.NotContains(t, newSection, "### Added")
+	})
+
+	t.Run("should keep a Security entry under Security when the first release starts with fixed", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		lines := []string{
+			"# Changelog",
+			"",
+			"## [Unreleased]",
+			"",
+			"### Security",
+			"",
+			"- fixed a path traversal in the archive extractor",
+		}
+
+		// when
+		_, content, err := domain.NewChangelog(lines).ProcessNew()
+
+		// then
+		require.NoError(t, err)
+		joined := strings.Join(content, "\n")
+		assert.Contains(t, joined, "### Security\n\n- fixed a path traversal in the archive extractor")
+		assert.NotContains(t, joined, "### Fixed")
+	})
+}

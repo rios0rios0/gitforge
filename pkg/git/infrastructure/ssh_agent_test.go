@@ -62,8 +62,10 @@ func TestSSHAgentSigners(t *testing.T) {
 		t.Parallel()
 
 		// given -- most servers now refuse the SHA-1 ssh-rsa signature, so an RSA key has to
-		// be able to sign with a SHA-2 algorithm through the agent
-		rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		// be able to sign with a SHA-2 algorithm through the agent; 3072 bits is the smallest
+		// size Semgrep's use-of-weak-rsa-key accepts, and the signature algorithm, not the
+		// size, is what this test is about
+		rsaKey, err := rsa.GenerateKey(rand.Reader, 3072)
 		require.NoError(t, err)
 		listSigners := agentSignerCallback(t, serveSSHAgent(t, rsaKey))
 		signers, err := listSigners()

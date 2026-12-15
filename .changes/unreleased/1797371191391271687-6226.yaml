@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the `sast:semgrep` pipeline job failing on the `use-of-weak-rsa-key` finding, which the Semgrep Registry''s `p/golang` pack now raises for any RSA key under 3072 bits: the SSH agent''s `rsa-sha2-256` signing test now generates a 3072-bit key instead of a 2048-bit one'
+time: '2026-12-15T21:46:31.391214182Z'

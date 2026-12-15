@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	gh "github.com/google/go-github/v93/github"
 	globalEntities "github.com/rios0rios0/gitforge/v4/pkg/global/domain/entities"
@@ -60,16 +61,86 @@ func (p *Provider) discoverUserRepos(
 	ctx context.Context,
 	user string,
 ) ([]globalEntities.Repository, error) {
-	// check if the authenticated user matches the requested user;
-	// /users/{user}/repos only returns public repos, while
-	// /user/repos returns all repos including private ones
+	// /users/{user}/repos only returns public repos, while /user/repos returns
+	// every repo the token reaches, private ones included
 	authenticatedUser, _, err := p.client.Users.Get(ctx, "")
-	if err == nil && authenticatedUser.GetLogin() == user {
+	if err != nil {
+		log.Debugf("Could not identify the authenticated user, listing only the public repos of %q: %v", user, err)
+		return p.discoverPublicUserRepos(ctx, user)
+	}
+	if strings.EqualFold(authenticatedUser.GetLogin(), user) {
 		log.Debugf("Authenticated user matches %q, using authenticated endpoint for private repos", user)
 		return p.discoverAuthenticatedUserRepos(ctx, user)
 	}
 
-	return p.discoverPublicUserRepos(ctx, user)
+	// another account's token, such as a machine user's: the public listing misses the
+	// private repos the owner shares with it as a collaborator, so those are added from
+	// /user/repos. A token that only reads public repos keeps exactly the public listing
+	publicRepos, err := p.discoverPublicUserRepos(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+
+	sharedRepos, err := p.discoverCollaboratorRepos(ctx, user)
+	if err != nil {
+		log.Warnf("Could not list the repos %q shares with %q, keeping only its public repos: %v",
+			user, authenticatedUser.GetLogin(), err)
+		return publicRepos, nil
+	}
+
+	return appendUnseenRepos(publicRepos, sharedRepos), nil
+}
+
+// discoverCollaboratorRepos lists the repos owned by the given user that the authenticated
+// user was added to as a collaborator, private ones included.
+func (p *Provider) discoverCollaboratorRepos(
+	ctx context.Context,
+	user string,
+) ([]globalEntities.Repository, error) {
+	var allRepos []globalEntities.Repository
+	opts := &gh.RepositoryListByAuthenticatedUserOptions{
+		PerPage:     perPage,
+		Affiliation: "collaborator",
+	}
+
+	for {
+		repos, resp, err := p.client.Repositories.ListByAuthenticatedUser(ctx, opts)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list collaborator repos: %w", err)
+		}
+
+		for _, r := range repos {
+			if strings.EqualFold(r.GetOwner().GetLogin(), user) {
+				allRepos = append(allRepos, githubRepoToDomain(r, user))
+			}
+		}
+
+		if resp.NextPage == 0 {
+			break
+		}
+		opts.Page = resp.NextPage
+	}
+
+	return allRepos, nil
+}
+
+// appendUnseenRepos appends to repos every entry of extra whose ID is not already present,
+// keeping the order of both lists.
+func appendUnseenRepos(repos, extra []globalEntities.Repository) []globalEntities.Repository {
+	seen := make(map[string]struct{}, len(repos)+len(extra))
+	for _, r := range repos {
+		seen[r.ID] = struct{}{}
+	}
+
+	for _, r := range extra {
+		if _, ok := seen[r.ID]; ok {
+			continue
+		}
+		seen[r.ID] = struct{}{}
+		repos = append(repos, r)
+	}
+
+	return repos
 }
 
 func (p *Provider) discoverAuthenticatedUserRepos(

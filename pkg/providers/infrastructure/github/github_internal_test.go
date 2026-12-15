@@ -156,6 +156,192 @@ func TestDiscoverRepositoriesInternal(t *testing.T) {
 	})
 }
 
+// userRepoJSON builds the GitHub API payload of a repository owned by owner.
+func userRepoJSON(id int, name, owner string, private bool) map[string]any {
+	return map[string]any{
+		"id":             id,
+		"name":           name,
+		"private":        private,
+		"owner":          map[string]any{"login": owner},
+		"clone_url":      "https://github.com/" + owner + "/" + name + ".git",
+		"ssh_url":        "git@github.com:" + owner + "/" + name + ".git",
+		"default_branch": "main",
+	}
+}
+
+// newUserDiscoveryMux serves "my-user" as an account that is not an organization (so discovery
+// falls back to user repos) and answers GET /user with the given authenticated login.
+func newUserDiscoveryMux(authenticatedLogin string) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /orgs/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message": "Not Found"}`))
+	})
+	mux.HandleFunc("GET /user", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"login": authenticatedLogin})
+	})
+	return mux
+}
+
+// writeReposJSON answers a listing request with the given repository payloads.
+func writeReposJSON(w http.ResponseWriter, repos ...map[string]any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(repos)
+}
+
+func repoNames(repos []globalEntities.Repository) []string {
+	names := make([]string, 0, len(repos))
+	for _, r := range repos {
+		names = append(names, r.Name)
+	}
+	return names
+}
+
+func TestDiscoverUserRepositoriesInternal(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should list the owner's private repos when the token belongs to the owner", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		mux := newUserDiscoveryMux("My-User")
+		mux.HandleFunc("GET /user/repos", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("affiliation") != "owner" {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				return
+			}
+			writeReposJSON(w, userRepoJSON(10, "private-repo", "my-user", true))
+		})
+		mux.HandleFunc("GET /users/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			writeReposJSON(w, userRepoJSON(11, "public-repo", "my-user", false))
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+
+		// when
+		repos, err := p.DiscoverRepositories(context.Background(), "my-user")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"private-repo"}, repoNames(repos))
+	})
+
+	t.Run("should add the private repos shared with the token when it belongs to a collaborator", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		mux := newUserDiscoveryMux("my-bot")
+		mux.HandleFunc("GET /users/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			writeReposJSON(w, userRepoJSON(1, "public-repo", "my-user", false))
+		})
+		mux.HandleFunc("GET /user/repos", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("affiliation") != "collaborator" {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				return
+			}
+			writeReposJSON(w,
+				userRepoJSON(1, "public-repo", "my-user", false),
+				userRepoJSON(2, "private-repo", "My-User", true),
+				userRepoJSON(3, "someone-elses-repo", "someone-else", true),
+			)
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+
+		// when
+		repos, err := p.DiscoverRepositories(context.Background(), "my-user")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"public-repo", "private-repo"}, repoNames(repos))
+		for _, r := range repos {
+			assert.Equal(t, "my-user", r.Organization)
+		}
+	})
+
+	t.Run("should keep only the public repos when the collaborator listing fails", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		mux := newUserDiscoveryMux("my-bot")
+		mux.HandleFunc("GET /users/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			writeReposJSON(w, userRepoJSON(1, "public-repo", "my-user", false))
+		})
+		mux.HandleFunc("GET /user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message": "Resource not accessible by personal access token"}`))
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+
+		// when
+		repos, err := p.DiscoverRepositories(context.Background(), "my-user")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"public-repo"}, repoNames(repos))
+	})
+
+	t.Run("should follow every page of the collaborator listing", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		mux := newUserDiscoveryMux("my-bot")
+		mux.HandleFunc("GET /users/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			writeReposJSON(w)
+		})
+		mux.HandleFunc("GET /user/repos", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("page") == "2" {
+				writeReposJSON(w, userRepoJSON(5, "private-b", "my-user", true))
+				return
+			}
+			// go-github reads only the `page` parameter of the link, so a relative URL is enough
+			w.Header().Set("Link", `</user/repos?affiliation=collaborator&page=2>; rel="next"`)
+			writeReposJSON(w, userRepoJSON(4, "private-a", "my-user", true))
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+
+		// when
+		repos, err := p.DiscoverRepositories(context.Background(), "my-user")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"private-a", "private-b"}, repoNames(repos))
+	})
+
+	t.Run("should return an error when the public listing fails for a collaborator token", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		mux := newUserDiscoveryMux("my-bot")
+		mux.HandleFunc("GET /users/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message": "Internal Server Error"}`))
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+
+		// when
+		repos, err := p.DiscoverRepositories(context.Background(), "my-user")
+
+		// then
+		require.Error(t, err)
+		assert.Nil(t, repos)
+	})
+}
+
 func TestCreatePullRequestInternal(t *testing.T) {
 	t.Parallel()
 

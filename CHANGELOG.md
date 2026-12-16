@@ -22,6 +22,12 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [4.9.5] - 2026-12-16
+
+### Changed
+
+- changed the Go module `golang.org/x/crypto` from `v0.61.0` to `v0.62.0`
+
 ## [4.9.4] - 2026-12-15
 
 ### Changed

@@ -111,6 +111,7 @@ func TestDiscoverRepositoriesInternal(t *testing.T) {
 				{
 					"id":             2,
 					"name":           "user-repo",
+					"owner":          map[string]any{"login": "my-user"},
 					"clone_url":      "https://github.com/my-user/user-repo.git",
 					"ssh_url":        "git@github.com:my-user/user-repo.git",
 					"default_branch": "master",
@@ -339,6 +340,66 @@ func TestDiscoverUserRepositoriesInternal(t *testing.T) {
 		// then
 		require.Error(t, err)
 		assert.Nil(t, repos)
+	})
+
+	t.Run("should drop the foreign-owned public repos when the token belongs to a collaborator", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		mux := newUserDiscoveryMux("my-bot")
+		mux.HandleFunc("GET /users/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			// with type=all GitHub also lists the repos my-user only collaborates on
+			writeReposJSON(w,
+				userRepoJSON(1, "public-repo", "My-User", false),
+				userRepoJSON(6, "someone-elses-repo", "someone-else", false),
+			)
+		})
+		mux.HandleFunc("GET /user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			writeReposJSON(w)
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+
+		// when
+		repos, err := p.DiscoverRepositories(context.Background(), "my-user")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"public-repo"}, repoNames(repos))
+	})
+
+	t.Run("should drop the foreign-owned public repos when the token cannot be identified", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /orgs/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message": "Not Found"}`))
+		})
+		mux.HandleFunc("GET /user", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message": "Resource not accessible by integration"}`))
+		})
+		mux.HandleFunc("GET /users/my-user/repos", func(w http.ResponseWriter, _ *http.Request) {
+			writeReposJSON(w,
+				userRepoJSON(1, "public-repo", "my-user", false),
+				userRepoJSON(6, "someone-elses-repo", "someone-else", false),
+			)
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+
+		// when
+		repos, err := p.DiscoverRepositories(context.Background(), "my-user")
+
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{"public-repo"}, repoNames(repos))
 	})
 }
 

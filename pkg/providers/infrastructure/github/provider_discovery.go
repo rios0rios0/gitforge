@@ -172,6 +172,9 @@ func (p *Provider) discoverAuthenticatedUserRepos(
 	return allRepos, nil
 }
 
+// discoverPublicUserRepos lists the public repos the given user owns. With `type=all` the
+// listing also returns the repos the user only collaborates on, which other accounts own, so
+// those are skipped instead of being labeled as the user's.
 func (p *Provider) discoverPublicUserRepos(
 	ctx context.Context,
 	user string,
@@ -189,7 +192,9 @@ func (p *Provider) discoverPublicUserRepos(
 		}
 
 		for _, r := range repos {
-			allRepos = append(allRepos, githubRepoToDomain(r, user))
+			if strings.EqualFold(r.GetOwner().GetLogin(), user) {
+				allRepos = append(allRepos, githubRepoToDomain(r, user))
+			}
 		}
 
 		if resp.NextPage == 0 {

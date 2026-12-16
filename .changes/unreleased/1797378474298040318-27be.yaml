@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed GitHub discovery of a user''s repositories with another account''s token, such as a machine user''s: it listed only the public repositories, so the private ones the owner shares with that account as a collaborator were skipped without an error; it now adds them from `/user/repos` and keeps the public-only listing when that call fails'
+time: '2026-12-15T23:47:54.297980077Z'

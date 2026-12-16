@@ -22,6 +22,20 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [4.9.4] - 2026-12-15
+
+### Changed
+
+- changed the Go modules `github.com/rios0rios0/testkit` from `v0.3.9` to `v0.3.10`, `gitlab.com/gitlab-org/api/client-go/v3` from `v3.62.0` to `v3.68.0`, `golang.org/x/crypto` from `v0.60.0` to `v0.61.0`, `golang.org/x/mod` from `v0.43.0` to `v0.44.0` and `golang.org/x/net` from `v0.63.0` to `v0.65.0`
+- changed the Go modules `golang.org/x/sys` from `v0.50.0` to `v0.51.0` and `golang.org/x/term` from `v0.48.0` to `v0.49.0`
+- changed the Go version from `1.27.4` to `1.27.5`
+
+### Fixed
+
+- fixed GitHub discovery of a user's repositories with another account's token, such as a machine user's: it listed only the public repositories, so the private ones the owner shares with that account as a collaborator were skipped without an error; it now adds them from `/user/repos` and keeps the public-only listing when that call fails
+- fixed GitHub discovery of a user's repositories with any token but the user's own: the public listing also returned the repositories the user only collaborates on, which other accounts own, as if they were the user's, so tools then failed to push to them on every run; it now keeps only the repositories the user owns
+- fixed the `sast:semgrep` pipeline job failing on the `use-of-weak-rsa-key` finding, which the Semgrep Registry's `p/golang` pack now raises for any RSA key under 3072 bits: the SSH agent's `rsa-sha2-256` signing test now generates a 3072-bit key instead of a 2048-bit one
+
 ## [4.9.3] - 2026-12-08
 
 ### Changed

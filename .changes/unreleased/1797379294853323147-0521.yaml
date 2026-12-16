@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed GitHub discovery of a user''s repositories with any token but the user''s own: the public listing also returned the repositories the user only collaborates on, which other accounts own, as if they were the user''s, so tools then failed to push to them on every run; it now keeps only the repositories the user owns'
-time: '2026-12-16T00:01:34.853252652Z'

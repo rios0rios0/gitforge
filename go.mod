@@ -8,7 +8,7 @@ require (
 	github.com/go-git/go-git/v5 v5.19.4
 	github.com/google/go-github/v93 v93.0.0
 	github.com/kevinburke/ssh_config v1.6.0
-	github.com/rios0rios0/testkit v0.3.10
+	github.com/rios0rios0/testkit v0.3.11
 	github.com/sergi/go-diff v1.4.5
 	github.com/sirupsen/logrus v1.10.2
 	github.com/skeema/knownhosts v1.3.3

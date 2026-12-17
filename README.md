@@ -68,10 +68,11 @@ The library uses Go interface composition:
 
 Each concrete provider implements the first three interfaces. GitHub and Azure DevOps also implement `ReviewProvider`; Codeberg also implements `MirrorProvider`. Consumers type-assert to the level they need.
 
-Two optional single-method interfaces sit beside that hierarchy, also reached by type assertion:
+Three optional single-method interfaces sit beside that hierarchy, also reached by type assertion:
 
 - **`OpenPullRequestFinder`** (GitHub, Azure DevOps): returns the open pull request of a source branch, where `PullRequestExists` only reports that one exists
 - **`OrganizationRepositoryLister`** (Azure DevOps): lists a whole organization in one strict call and fails instead of skipping a part of it, where `DiscoverRepositories` stays best-effort
+- **`PullRequestAutoCompleter`** (Azure DevOps): `EnableAutoComplete` sets a pull request to complete on its own once its required policies pass. It sets it as the identity the token authenticates as (Azure DevOps accepts no other), takes the merge strategy the target branch's merge-strategy policy allows when none is given, refuses one that policy forbids, skips the optional policies, which auto-complete would otherwise wait for, and refuses `WithBypassPolicy`. It reports `false` and changes nothing when auto-complete is already set. `PullRequestInput.AutoComplete` uses it, and logs a failure instead of returning it, because the pull request already exists
 
 Discovered repositories report `IsFork`, `IsArchived` and `IsDisabled` (disabled, or under maintenance on Azure DevOps). Providers never filter on them; skipping such repositories is the consumer's policy.
 

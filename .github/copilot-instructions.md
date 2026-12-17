@@ -119,6 +119,7 @@ gitforge/
 │   │       │   ├── mirror_provider.go       # MirrorProvider interface (extends ForgeProvider) + MirrorInput struct
 │   │       │   ├── open_pull_request_finder.go # OpenPullRequestFinder interface (optional): FindOpenPullRequest()
 │   │       │   ├── organization_repository_lister.go # OrganizationRepositoryLister interface (optional): ListOrganizationRepositories()
+│   │       │   ├── pull_request_auto_completer.go # PullRequestAutoCompleter interface (optional): EnableAutoComplete()
 │   │       │   ├── pull_request.go          # PullRequest struct: ID, Title, URL, Status
 │   │       │   ├── pull_request_detail.go   # PullRequestDetail struct (embeds PullRequest + SourceBranch, TargetBranch, Author, IsDraft)
 │   │       │   ├── pull_request_file.go     # PullRequestFile struct: Path, OldPath, Status, Additions, Deletions, Patch
@@ -151,6 +152,7 @@ gitforge/
 │   │       │   └── gitlab_test.go           # External BDD tests
 │   │       ├── azuredevops/
 │   │       │   ├── provider.go              # Provider struct for Azure DevOps
+│   │       │   ├── provider_auto_complete.go # EnableAutoComplete (PullRequestAutoCompleter): never bypasses, reads the PR's policy evaluations
 │   │       │   ├── provider_discovery.go    # DiscoverRepositories
 │   │       │   ├── provider_file_access.go  # File access operations
 │   │       │   ├── provider_http.go         # HTTP transport helpers
@@ -265,7 +267,8 @@ ForgeProvider (base)
 
 Optional single-method interfaces (reached by type assertion, never added to ForgeProvider):
 ├── OpenPullRequestFinder         // FindOpenPullRequest() (PullRequest, bool, error) — GitHub, Azure DevOps
-└── OrganizationRepositoryLister  // ListOrganizationRepositories() — strict, fails instead of skipping — Azure DevOps
+├── OrganizationRepositoryLister  // ListOrganizationRepositories() — strict, fails instead of skipping — Azure DevOps
+└── PullRequestAutoCompleter      // EnableAutoComplete() (bool, error) — never bypasses, policy-allowed strategy — Azure DevOps
 ```
 
 ### Key Domain Types
@@ -277,7 +280,7 @@ Optional single-method interfaces (reached by type assertion, never added to For
 | `PullRequest`           | `pkg/global/domain/entities`              | PR entity: ID, Title, URL, Status                                                                                |
 | `PullRequestDetail`     | `pkg/global/domain/entities`              | Extends `PullRequest` with SourceBranch, TargetBranch, Author, IsDraft (used by `ReviewProvider`)                        |
 | `PullRequestFile`       | `pkg/global/domain/entities`              | Changed file in a PR: Path, OldPath, Status, Additions, Deletions, Patch                                        |
-| `PullRequestInput`      | `pkg/global/domain/entities`              | PR creation input: SourceBranch, TargetBranch, Title, Description, AutoComplete                                  |
+| `PullRequestInput`      | `pkg/global/domain/entities`              | PR creation input: SourceBranch, TargetBranch, Title, Description, AutoComplete (Azure DevOps; via `EnableAutoComplete`) |
 | `BranchInput`           | `pkg/global/domain/entities`              | Branch creation input: BranchName, BaseBranch, Changes, CommitMessage                                           |
 | `File` / `FileChange`   | `pkg/global/domain/entities`              | File entry and file modification structs                                                                         |
 | `LatestTag`             | `pkg/global/domain/entities`              | Latest git tag: Tag (*semver.Version), Date                                                                      |

@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added the optional `PullRequestAutoCompleter` interface, implemented on Azure DevOps: `EnableAutoComplete` sets a pull request to complete on its own once its required policies pass, as the identity the token authenticates as, with the merge strategy the target branch''s merge-strategy policy allows (a requested strategy that policy forbids is refused), skipping the optional policies auto-complete would otherwise wait for, and refusing `WithBypassPolicy`; it reports `false` and changes nothing when auto-complete is already set'
+time: '2026-12-17T21:58:05.055693028Z'

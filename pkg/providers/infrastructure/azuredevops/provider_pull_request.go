@@ -75,15 +75,14 @@ func (p *Provider) CreatePullRequest(
 		Status: prResp.Status,
 	}
 
+	// A pull request that exists is never reported as a failure because
+	// auto-complete could not be set on it: the caller would retry and open a
+	// second one. The failure is logged instead.
 	if input.AutoComplete {
-		updateBody := map[string]any{
-			"autoCompleteSetBy": map[string]string{"id": "me"},
+		if _, autoCompleteErr := p.EnableAutoComplete(ctx, repo, pr.ID, ""); autoCompleteErr != nil {
+			log.WithError(autoCompleteErr).WithField(logFieldPRID, pr.ID).
+				Warn("Created the pull request, but could not set it to auto-complete")
 		}
-		updateEndpoint := fmt.Sprintf(
-			"/%s/_apis/git/repositories/%s/pullrequests/%d?api-version=%s",
-			repo.Project, repoIdentifier, pr.ID, apiVersion,
-		)
-		_, _ = p.doRequest(ctx, baseURL, http.MethodPatch, updateEndpoint, updateBody)
 	}
 
 	return pr, nil

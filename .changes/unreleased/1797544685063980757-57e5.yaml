@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed `PullRequestInput.AutoComplete` on Azure DevOps, which never set auto-complete: it sent the literal identity id `me`, which Azure DevOps refuses with an HTTP 400, set no merge strategy, and discarded the error, so the pull request was created without it and nothing said so; `CreatePullRequest` now sets it through `EnableAutoComplete` and logs a failure instead of hiding it'
+time: '2026-12-17T21:58:05.063862908Z'

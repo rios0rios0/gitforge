@@ -27,6 +27,7 @@ const (
 type autoCompleteServer struct {
 	pullRequest  map[string]any
 	evaluations  []map[string]any
+	threads      []map[string]any
 	updateStatus int
 
 	mu              sync.Mutex
@@ -45,7 +46,8 @@ func newAutoCompleteServer() *autoCompleteServer {
 				"project": map[string]any{"id": autoCompleteProjectID},
 			},
 		},
-		evaluations:  []map[string]any{},
+		evaluations:  []map[string]any{reviewerEvaluation(766, true)},
+		threads:      []map[string]any{},
 		updateStatus: http.StatusOK,
 	}
 }
@@ -57,6 +59,16 @@ func (s *autoCompleteServer) withPullRequestField(key string, value any) *autoCo
 
 func (s *autoCompleteServer) withEvaluations(evaluations ...map[string]any) *autoCompleteServer {
 	s.evaluations = append(s.evaluations, evaluations...)
+	return s
+}
+
+func (s *autoCompleteServer) withoutEvaluations() *autoCompleteServer {
+	s.evaluations = []map[string]any{}
+	return s
+}
+
+func (s *autoCompleteServer) withThreads(threads ...map[string]any) *autoCompleteServer {
+	s.threads = append(s.threads, threads...)
 	return s
 }
 
@@ -95,6 +107,9 @@ func (s *autoCompleteServer) start(t *testing.T) *Provider {
 		s.mu.Unlock()
 		w.WriteHeader(s.updateStatus)
 		_, _ = w.Write([]byte(`{"pullRequestId":42}`))
+	})
+	s.handle(mux, "GET "+autoCompletePullRequestPath+"/threads", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"count": len(s.threads), "value": s.threads})
 	})
 	s.handle(mux, "GET /my-org/_apis/connectionData", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"authenticatedUser":{"id":"` + autoCompleteIdentityID + `"}}`))
@@ -147,6 +162,19 @@ func reviewerEvaluation(id int, blocking bool) map[string]any {
 			"type":     map[string]any{"id": requiredReviewersTypeID},
 			"settings": map[string]any{},
 		},
+	}
+}
+
+// autoCompleteHistoryThread is the system thread Azure DevOps writes when a
+// person sets (nowSet "1") or cancels (nowSet "0") a pull request's auto-complete.
+func autoCompleteHistoryThread(nowSet string) map[string]any {
+	return map[string]any{
+		"id": 458920,
+		"properties": map[string]any{
+			"CodeReviewThreadType":         map[string]any{"$type": "System.String", "$value": "AutoCompleteUpdate"},
+			"CodeReviewAutoCompleteNowSet": map[string]any{"$type": "System.String", "$value": nowSet},
+		},
+		"comments": []map[string]any{{"content": "Alice cancelled auto-complete", "commentType": "system"}},
 	}
 }
 
@@ -368,7 +396,7 @@ func TestEnableAutoCompleteInternal(t *testing.T) {
 		t.Parallel()
 
 		// given
-		fixture := newAutoCompleteServer().withEvaluations(reviewerEvaluation(766, true))
+		fixture := newAutoCompleteServer()
 		provider := fixture.start(t)
 
 		// when
@@ -401,6 +429,70 @@ func TestEnableAutoCompleteInternal(t *testing.T) {
 		require.Len(t, updates, 1)
 		assert.InDelta(t, adoMergeStrategySquash, completionOptionsOf(t, updates[0])["mergeStrategy"], 0)
 	})
+
+	t.Run(
+		"should change nothing when a person cancelled auto-complete before, so it stays cancelled",
+		func(t *testing.T) {
+			t.Parallel()
+
+			// given: auto-complete is off now, and the history shows someone
+			// turned it off.
+			fixture := newAutoCompleteServer().withThreads(
+				autoCompleteHistoryThread("1"),
+				autoCompleteHistoryThread("0"),
+			)
+			provider := fixture.start(t)
+
+			// when
+			enabled, err := provider.EnableAutoComplete(context.Background(), autoCompleteRepository(), 42, "")
+
+			// then
+			require.NoError(t, err)
+			assert.False(t, enabled)
+			assert.Empty(t, fixture.recordedUpdates())
+		},
+	)
+
+	t.Run("should ignore threads that are not auto-complete history", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		fixture := newAutoCompleteServer().withThreads(map[string]any{
+			"id": 7,
+			"properties": map[string]any{
+				"CodeReviewThreadType": map[string]any{"$type": "System.String", "$value": "VoteUpdate"},
+			},
+		})
+		provider := fixture.start(t)
+
+		// when
+		enabled, err := provider.EnableAutoComplete(context.Background(), autoCompleteRepository(), 42, "")
+
+		// then
+		require.NoError(t, err)
+		assert.True(t, enabled)
+		assert.Len(t, fixture.recordedUpdates(), 1)
+	})
+
+	t.Run(
+		"should refuse a pull request no required policy applies to, which would complete at once",
+		func(t *testing.T) {
+			t.Parallel()
+
+			// given: only an optional policy applies, or the evaluations are not
+			// there yet.
+			fixture := newAutoCompleteServer().withoutEvaluations().withEvaluations(reviewerEvaluation(33, false))
+			provider := fixture.start(t)
+
+			// when
+			enabled, err := provider.EnableAutoComplete(context.Background(), autoCompleteRepository(), 42, "")
+
+			// then
+			require.ErrorContains(t, err, "no required policy applies")
+			assert.False(t, enabled)
+			assert.Empty(t, fixture.recordedUpdates())
+		},
+	)
 
 	t.Run("should return the error when Azure DevOps rejects the update", func(t *testing.T) {
 		t.Parallel()

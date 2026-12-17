@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed `EnableAutoComplete` on Azure DevOps to never override a person: it leaves alone a pull request whose history holds an `AutoCompleteUpdate` thread, which Azure DevOps writes each time auto-complete is set or cancelled, so a cancelled auto-complete stays cancelled however often a consumer asks again; it also refuses a pull request no required policy applies to yet, which auto-complete would complete at once'
+time: '2026-12-17T22:23:17.199407074Z'

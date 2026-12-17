@@ -18,9 +18,12 @@ type PullRequestAutoCompleter interface {
 	// complete. [WithDeleteSourceBranch] is honoured; [WithBypassPolicy] is
 	// refused, because auto-complete means waiting for the policies.
 	//
-	// It reports false, and changes nothing, when auto-complete is already set
-	// on the pull request; it fails on a draft or on a pull request that is not
-	// active.
+	// It never overrides a person: it reports false, and changes nothing, when
+	// auto-complete is set on the pull request or its history shows it was set
+	// or cancelled before, so whoever cancelled it keeps it cancelled. It fails
+	// on a draft, on a pull request that is not active, and on one that no
+	// required policy applies to (yet), which auto-complete would complete at
+	// once.
 	EnableAutoComplete(
 		ctx context.Context,
 		repo Repository,

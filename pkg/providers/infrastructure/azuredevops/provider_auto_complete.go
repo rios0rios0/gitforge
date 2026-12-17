@@ -31,6 +31,13 @@ const (
 
 	prStatusActive = "active"
 
+	// autoCompleteHistoryThreadType is the type of the system thread Azure
+	// DevOps writes on a pull request each time its auto-complete is set or
+	// cancelled ("<person> set auto-complete", "<person> cancelled
+	// auto-complete"), in its CodeReviewThreadType property.
+	autoCompleteHistoryThreadType = "AutoCompleteUpdate"
+	threadTypeProperty            = "CodeReviewThreadType"
+
 	// legacySquashSetting is the only setting of a merge-strategy policy saved
 	// before Azure DevOps offered four strategies: true restricts the branch to
 	// squash, false to a merge commit.
@@ -95,7 +102,10 @@ type policyEvaluation struct {
 }
 
 // EnableAutoComplete sets the pull request to complete on its own once every
-// required policy passes. Azure DevOps accepts only the caller's own identity as
+// required policy passes. It never overrides a person: it changes nothing on a
+// pull request whose auto-complete is set, or whose history shows it was set or
+// cancelled before. It refuses one that no required policy applies to (yet),
+// which auto-complete would complete at once. Azure DevOps accepts only the caller's own identity as
 // the one setting it (any other id, the literal "me" included, is refused with an
 // HTTP 400), so it reads that identity from connectionData. The policies that
 // apply are read from the pull request's policy evaluations rather than from the
@@ -131,6 +141,13 @@ func (p *Provider) EnableAutoComplete(
 	if pr.AutoCompleteSetBy != nil && pr.AutoCompleteSetBy.ID != "" && pr.AutoCompleteSetBy.ID != emptyIdentityID {
 		return false, nil
 	}
+	touched, err := p.hasAutoCompleteHistory(ctx, baseURL, repo, prID)
+	if err != nil {
+		return false, err
+	}
+	if touched {
+		return false, nil
+	}
 
 	identityID, err := p.authenticatedIdentityID(ctx, baseURL)
 	if err != nil {
@@ -140,6 +157,14 @@ func (p *Provider) EnableAutoComplete(
 	evaluations, err := p.listPolicyEvaluations(ctx, baseURL, repo.Project, pr.Repository.Project.ID, prID)
 	if err != nil {
 		return false, err
+	}
+
+	if !slices.ContainsFunc(evaluations, func(evaluation policyEvaluation) bool {
+		return evaluation.Configuration.IsBlocking
+	}) {
+		return false, fmt.Errorf(
+			"no required policy applies to pull request %d (yet), so auto-complete would complete it at once", prID,
+		)
 	}
 
 	mergeStrategy, err := resolveAutoCompleteStrategy(strategy, evaluations)
@@ -165,6 +190,55 @@ func (p *Provider) EnableAutoComplete(
 
 	log.WithField(logFieldPRID, prID).Info("Set the pull request to auto-complete")
 	return true, nil
+}
+
+// hasAutoCompleteHistory reports whether auto-complete was ever set or cancelled
+// on the pull request, which Azure DevOps records as a system thread each time.
+// EnableAutoComplete then changes nothing: whoever cancelled it keeps it
+// cancelled, however often a caller asks again.
+func (p *Provider) hasAutoCompleteHistory(
+	ctx context.Context,
+	baseURL string,
+	repo globalEntities.Repository,
+	prID int,
+) (bool, error) {
+	endpoint := fmt.Sprintf(
+		"/%s/_apis/git/repositories/%s/pullrequests/%d/threads?api-version=%s",
+		repo.Project, resolveRepoIdentifier(repo), prID, apiVersion,
+	)
+	resp, err := p.doRequest(ctx, baseURL, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false, fmt.Errorf("failed to read the history of pull request %d: %w", prID, err)
+	}
+
+	var result struct {
+		Value []struct {
+			Properties map[string]any `json:"properties"`
+		} `json:"value"`
+	}
+	if unmarshalErr := json.Unmarshal(resp, &result); unmarshalErr != nil {
+		return false, fmt.Errorf("failed to parse the history of pull request %d: %w", prID, unmarshalErr)
+	}
+	for _, thread := range result.Value {
+		if threadType(thread.Properties) == autoCompleteHistoryThreadType {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// threadType reads a thread's CodeReviewThreadType, which Azure DevOps sends as a
+// typed value (`{"$type": "System.String", "$value": "..."}`).
+func threadType(properties map[string]any) string {
+	switch value := properties[threadTypeProperty].(type) {
+	case map[string]any:
+		text, _ := value["$value"].(string)
+		return text
+	case string:
+		return value
+	default:
+		return ""
+	}
 }
 
 // getAutoCompletePullRequest reads the pull request and refuses one auto-complete

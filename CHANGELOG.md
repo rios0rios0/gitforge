@@ -22,6 +22,23 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-17
+
+### Added
+
+- added the optional `PullRequestAutoCompleter` interface, implemented on Azure DevOps: `EnableAutoComplete` sets a pull request to complete on its own once its required policies pass, as the identity the token authenticates as, with the merge strategy the target branch's merge-strategy policy allows (a requested strategy that policy forbids is refused), skipping the optional policies auto-complete would otherwise wait for, and refusing `WithBypassPolicy`; it reports `false` and changes nothing when auto-complete is already set
+
+### Changed
+
+- changed `EnableAutoComplete` on Azure DevOps to never override a person: it leaves alone a pull request whose history holds an `AutoCompleteUpdate` thread, which Azure DevOps writes each time auto-complete is set or cancelled, so a cancelled auto-complete stays cancelled however often a consumer asks again; it also refuses a pull request no required policy applies to yet, which auto-complete would complete at once
+- changed the Go module `github.com/rios0rios0/testkit` from `v0.3.10` to `v0.3.11`
+- changed the Go module `golang.org/x/crypto` from `v0.61.0` to `v0.62.0`
+- changed the Go modules `github.com/go-git/go-git/v5` from `v5.19.4` to `v5.19.5` and `gitlab.com/gitlab-org/api/client-go/v3` from `v3.68.0` to `v3.69.0`
+
+### Fixed
+
+- fixed `PullRequestInput.AutoComplete` on Azure DevOps, which never set auto-complete: it sent the literal identity id `me`, which Azure DevOps refuses with an HTTP 400, set no merge strategy, and discarded the error, so the pull request was created without it and nothing said so; `CreatePullRequest` now sets it through `EnableAutoComplete` and logs a failure instead of hiding it
+
 ## [4.9.4] - 2026-12-15
 
 ### Changed

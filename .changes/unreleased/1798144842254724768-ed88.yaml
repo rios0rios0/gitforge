@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the GitHub provider from `github.com/google/go-github/v93` to `github.com/google/go-github/v94`, adapting it to the by-value request body for pull request reviews'
+time: '2026-12-24T20:40:42.254647338Z'

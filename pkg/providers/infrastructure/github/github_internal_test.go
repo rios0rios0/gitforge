@@ -20,7 +20,7 @@ func newTestProvider(t *testing.T, server *httptest.Server) *Provider {
 	t.Helper()
 	baseURL := server.URL + "/"
 	client, err := gh.NewClient(
-		gh.WithHTTPClient(server.Client()),
+		gh.WithTransport(server.Client().Transport),
 		gh.WithAuthToken("test-token"),
 		gh.WithURLs(&baseURL, &baseURL),
 	)
@@ -845,6 +845,38 @@ func TestPostPullRequestThreadCommentReturnsID(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, 9876, threadID)
+	})
+
+	t.Run("should send the comment's path, line and body in a COMMENT review", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		var captured []byte
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /repos/my-org/my-repo/pulls/7/reviews", func(w http.ResponseWriter, r *http.Request) {
+			var err error
+			captured, err = io.ReadAll(r.Body)
+			assert.NoError(t, err, "failed to read request body")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":9876,"state":"COMMENTED"}`))
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		p := newTestProvider(t, server)
+		repo := globalEntities.Repository{Organization: "my-org", Name: "my-repo"}
+
+		// when
+		_, err := p.PostPullRequestThreadComment(
+			context.Background(), repo, 7, "docs/README.md", 3, "nit",
+		)
+
+		// then
+		require.NoError(t, err)
+		assert.JSONEq(t,
+			`{"event":"COMMENT","comments":[{"path":"docs/README.md","line":3,"body":"nit"}]}`,
+			string(captured),
+		)
 	})
 }
 

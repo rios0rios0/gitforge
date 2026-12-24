@@ -8,13 +8,13 @@ require (
 	github.com/go-git/go-git/v5 v5.19.5
 	github.com/google/go-github/v93 v93.0.0
 	github.com/kevinburke/ssh_config v1.6.0
-	github.com/rios0rios0/testkit v0.3.11
+	github.com/rios0rios0/testkit v0.4.0
 	github.com/sergi/go-diff v1.4.5
 	github.com/sirupsen/logrus v1.10.2
 	github.com/skeema/knownhosts v1.3.3
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
-	gitlab.com/gitlab-org/api/client-go/v3 v3.70.1
+	gitlab.com/gitlab-org/api/client-go/v3 v3.72.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/term v0.49.0

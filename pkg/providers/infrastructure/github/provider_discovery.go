@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	gh "github.com/google/go-github/v93/github"
+	gh "github.com/google/go-github/v94/github"
 	globalEntities "github.com/rios0rios0/gitforge/v4/pkg/global/domain/entities"
 	log "github.com/sirupsen/logrus"
 )

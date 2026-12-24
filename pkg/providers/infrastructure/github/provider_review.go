@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	gh "github.com/google/go-github/v93/github"
+	gh "github.com/google/go-github/v94/github"
 	log "github.com/sirupsen/logrus"
 
 	globalEntities "github.com/rios0rios0/gitforge/v4/pkg/global/domain/entities"
@@ -482,13 +482,13 @@ func (p *Provider) PostPullRequestThreadComment(
 	event := reviewEventComment
 	review, _, err := p.client.PullRequests.CreateReview(
 		ctx, repo.Organization, repo.Name, prID,
-		&gh.PullRequestReviewRequest{
+		gh.PullRequestReviewRequest{
 			Event: &event,
 			Comments: []*gh.DraftReviewComment{
 				{
-					Path: &filePath,
+					Path: filePath,
 					Line: &line,
-					Body: &body,
+					Body: body,
 				},
 			},
 		},
@@ -583,7 +583,7 @@ func (p *Provider) SubmitPullRequestReview(
 	}
 
 	body := sub.Body
-	req := &gh.PullRequestReviewRequest{Event: &event}
+	req := gh.PullRequestReviewRequest{Event: &event}
 	if body != "" {
 		req.Body = &body
 	}

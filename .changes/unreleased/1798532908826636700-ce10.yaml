@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed changelog deduplication dropping distinct entries when one repeated shared words'
+time: '2026-12-29T08:28:28.8254349Z'

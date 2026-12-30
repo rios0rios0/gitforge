@@ -48,7 +48,7 @@ func normalizeEntry(entry string) string {
 // tokenize collects the distinct significant words in a normalized entry.
 func tokenize(normalized string) map[string]bool {
 	tokens := make(map[string]bool)
-	for _, w := range strings.Fields(normalized) {
+	for w := range strings.FieldsSeq(normalized) {
 		if !stopWords[w] && len(w) > 1 {
 			tokens[w] = true
 		}

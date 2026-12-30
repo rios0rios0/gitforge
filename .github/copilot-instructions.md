@@ -430,7 +430,7 @@ When adding features to gitforge:
 ### Running Tests
 
 ```bash
-make test             # Full test suite via pipeline scripts (ALWAYS use this)
+make test             # Full test suite via pipeline scripts (canonical; run before committing)
 go test ./...         # Quick check during development; runs every unit test
 ```
 

@@ -22,6 +22,18 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [4.11.1] - 2026-12-30
+
+### Changed
+
+- changed the GitHub provider from `github.com/google/go-github/v93` to `github.com/google/go-github/v94`, adapting it to the by-value request body for pull request reviews
+- changed the Go module `dario.cat/mergo` from `v1.0.2` to `v1.1.0`
+- changed the Go modules `github.com/rios0rios0/testkit` from `v0.3.11` to `v0.4.0` and `gitlab.com/gitlab-org/api/client-go/v3` from `v3.70.1` to `v3.75.0`
+
+### Fixed
+
+- fixed changelog deduplication dropping distinct entries when one repeated shared words
+
 ## [4.11.0] - 2026-12-23
 
 ### Added

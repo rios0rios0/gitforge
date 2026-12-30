@@ -45,13 +45,12 @@ func normalizeEntry(entry string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// tokenize splits a normalized entry into significant words, removing stop words.
-func tokenize(normalized string) []string {
-	words := strings.Fields(normalized)
-	var tokens []string
-	for _, w := range words {
+// tokenize collects the distinct significant words in a normalized entry.
+func tokenize(normalized string) map[string]bool {
+	tokens := make(map[string]bool)
+	for w := range strings.FieldsSeq(normalized) {
 		if !stopWords[w] && len(w) > 1 {
-			tokens = append(tokens, w)
+			tokens[w] = true
 		}
 	}
 	return tokens
@@ -96,33 +95,29 @@ func extractMaxVersion(entry string) *semver.Version {
 	return maxVer
 }
 
-// overlapRatio computes the token overlap ratio between two token slices.
-func overlapRatio(a, b []string) float64 {
-	if len(a) == 0 || len(b) == 0 {
+// overlapRatio returns the fraction of the smaller word set shared by both entries.
+func overlapRatio(a, b map[string]bool) float64 {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	if len(a) == 0 {
 		return 0
 	}
 
-	set := make(map[string]bool, len(a))
-	for _, t := range a {
-		set[t] = true
-	}
-
 	intersection := 0
-	for _, t := range b {
-		if set[t] {
+	for t := range a {
+		if b[t] {
 			intersection++
 		}
 	}
 
-	minLen := min(len(b), len(a))
-
-	return float64(intersection) / float64(minLen)
+	return float64(intersection) / float64(len(a))
 }
 
 // dedupEntry is one entry as DeduplicateEntries compares it.
 type dedupEntry struct {
 	raw         string
-	tokens      []string
+	tokens      map[string]bool
 	ver         *semver.Version
 	identifiers string
 }

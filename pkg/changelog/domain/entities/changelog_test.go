@@ -984,6 +984,25 @@ func TestIsChangelogUnreleasedEmptyWithNoVersions(t *testing.T) {
 func TestDeduplicateEntriesSemanticOverlap(t *testing.T) {
 	t.Parallel()
 
+	t.Run("should keep distinct entries when one repeats shared words", func(t *testing.T) {
+		t.Parallel()
+
+		// given
+		const short = "- fixed the export of a report losing the last page of a long table"
+		const long = "- fixed six faults of the report export: the report no longer repeats the header of a table, " +
+			"a table without rows leaves the report readable, the export of a second report waits for the first export, " +
+			"a report renamed during its export keeps the new name, a table wider than the page is cut into two tables, " +
+			"and a report exported twice is one report"
+
+		for _, entries := range [][]string{{short, long}, {long, short}} {
+			// when
+			result := domain.DeduplicateEntries(entries)
+
+			// then
+			assert.Equal(t, entries, result)
+		}
+	})
+
 	t.Run("should merge semantically overlapping entries keeping the longer one", func(t *testing.T) {
 		t.Parallel()
 
